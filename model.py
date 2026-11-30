@@ -266,8 +266,53 @@ def chunk_document(doc, max_tokens=40):
     flush_section()
     return chunks
 
-# Step 2 - bm25_scores (not yet solved)
-# TODO: implement
+# Step 2 - bm25_scores
+from collections import Counter
+import math
+
+
+def bm25_scores(chunks, query, k1=1.5, b=0.75):
+    """One BM25 score per chunk for the query."""
+    if not chunks:
+        return []
+
+    tokenized_query = tokenize(query) 
+    query_terms = []
+    for q in tokenized_query:
+        if(q not in STOP):
+            query_terms.append(q)
+
+    if not query_terms:
+        return [0.0] * len(chunks)
+
+    tokenized_chunks = [
+        tokenize(f"{chunk.get('path', '')} {chunk.get('text', '')}")
+        for chunk in chunks
+    ]
+    total_chunks = len(tokenized_chunks)
+    doc_lengths = [len(tokens) for tokens in tokenized_chunks]
+    average_length = sum(doc_lengths) / total_chunks if total_chunks else 1.0
+
+    term_freqs = [Counter(tokens) for tokens in tokenized_chunks]
+    doc_freqs = {
+        term: sum(1 for freq in term_freqs if freq[term] > 0)
+        for term in query_terms
+    }
+
+    scores = []
+    for idx, freq in enumerate(term_freqs):
+        score = 0.0
+        length_norm = k1 * (1.0 - b + b * (doc_lengths[idx] / average_length))
+        for term in query_terms:
+            tf = freq[term]
+            if tf == 0:
+                continue
+            df = doc_freqs[term]
+            idf = math.log((total_chunks - df + 0.5) / (df + 0.5) + 1.0)
+            score += idf * (tf * (k1 + 1.0)) / (tf + length_norm)
+        scores.append(score)
+
+    return scores
 
 # Step 3 - hybrid_search (not yet solved)
 # TODO: implement
