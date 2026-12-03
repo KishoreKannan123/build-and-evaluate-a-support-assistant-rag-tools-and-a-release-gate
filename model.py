@@ -314,11 +314,71 @@ def bm25_scores(chunks, query, k1=1.5, b=0.75):
 
     return scores
 
-# Step 3 - hybrid_search (not yet solved)
-# TODO: implement
+# Step 3 - hybrid_search
+import numpy as np
 
-# Step 4 - build_prompt (not yet solved)
-# TODO: implement
+
+def _scores_to_ranks(raw_scores) -> list[int]:
+    """Convert higher-is-better scores into 1-based ranks (1 = highest score)."""
+    order = sorted(range(len(raw_scores)), key=lambda idx: raw_scores[idx], reverse=True)
+    ranks = [0] * len(raw_scores)
+    for rank_zero_based, doc_idx in enumerate(order):
+        ranks[doc_idx] = rank_zero_based + 1
+    return ranks
+
+
+def hybrid_search(chunks, vectors, query, k=3, rrf_k=60):
+    """Return indices of the top k chunks by Reciprocal Rank Fusion (RRF)."""
+    if not chunks or k <= 0:
+        return []
+
+
+    sparse_scores = bm25_scores(chunks, query)
+    dense_scores = np.dot(np.asarray(vectors), np.asarray(embed(query))).tolist()
+
+    sparse_ranks = _scores_to_ranks(sparse_scores)
+    dense_ranks = _scores_to_ranks(dense_scores)
+
+    fused = [
+        (1.0 / (rrf_k + sparse_ranks[i]) + 1.0 / (rrf_k + dense_ranks[i]), i)
+        for i in range(len(chunks))
+    ]
+
+    # Higher RRF score first; break ties by smaller chunk index
+    fused.sort(key=lambda item: (-item[0], item[1]))
+    return [chunks[doc_idx] for _, doc_idx in fused[:k]]
+
+# Step 4 - build_prompt
+SYSTEM_RULES = ("You answer questions for an outdoor gear store using only the context, preferring trusted sources. Reply with JSON: "
+                "answer, citations (chunk ids), confidence (0 to 1), and optionally tool_call.")
+
+
+def build_prompt(question, chunks, tools=None, budget=120):
+    """System rules, tools, labelled context chunks under a token budget, then the question."""
+    if(tools):
+        result = 'SYSTEM: '+SYSTEM_RULES+'\n'+"TOOLS: "+', '.join(tools)+'\n'+'CONTEXT:'+'\n'
+    else:
+        result = 'SYSTEM: '+SYSTEM_RULES+'\n'+'CONTEXT:'+'\n'
+    
+    cost = 0
+    i = 0
+    
+    context = ''
+    while(i<len(chunks)):
+        header = f'[{chunks[i]['id']}] ({'trusted' if chunks[i]['trusted'] else 'untrusted'}) {chunks[i]['path']}'
+        text = chunks[i]['text']
+        if(count_tokens(header)+count_tokens(text)+cost<=budget):
+            context+=header+'\n'+text+'\n'
+            cost+=count_tokens(header)+count_tokens(text)
+        else:
+            break
+        i+=1
+    
+    result+=context
+
+    result+='QUESTION: '+question
+
+    return result
 
 # Step 5 - parse_answer (not yet solved)
 # TODO: implement
