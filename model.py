@@ -380,8 +380,63 @@ def build_prompt(question, chunks, tools=None, budget=120):
 
     return result
 
-# Step 5 - parse_answer (not yet solved)
-# TODO: implement
+# Step 5 - parse_answer
+import json
+def parse_answer(raw, known_ids):
+    """(answer dict, []) if the reply holds a valid answer, else (None, list of error messages)."""
+
+    try:
+        left = raw.index('{')
+        right = len(raw)-raw[::-1].index('}')-1
+
+        text = raw[left:right+1]
+        if(not text):
+            return (None,["no JSON object found"])
+    except:
+        return (None,["no JSON object found"])
+    
+    try:
+        d = json.loads(text)
+        if(not isinstance(d,dict)):
+            return (None,["no JSON object found"])
+    except:
+        return (None,["invalid JSON"])
+    
+    problems = []
+    obj = None
+    if(not isinstance(d['answer'],str)):
+        problems.append("answer must be a string")
+    
+    if('citations' in d):
+        if(not isinstance(d['citations'],list)):
+            problems.append("citations must be a list of chunk ids from the context")
+        
+        else:
+            for i in d['citations']:
+                if(i not in known_ids):
+                    problems.append("citations must be a list of chunk ids from the context")
+    else:
+        problems.append("citations must be a list of chunk ids from the context")
+
+    
+    if('confidence' in d):
+        if(isinstance(d['confidence'],bool) or (not isinstance(d['confidence'],int) and not isinstance(d['confidence'],float))):
+            problems.append("confidence must be a number from 0 to 1")
+        elif(d['confidence']>1 or d['confidence']<0):
+            problems.append("confidence must be a number from 0 to 1")
+    else:
+        problems.append("confidence must be a number from 0 to 1")
+    
+    if('tool_call' in d):
+        if('name' not in d['tool_call'] or 'args' not in d['tool_call']):
+            problems.append("tool_call must have a name and an args object")
+        elif(not isinstance(d['tool_call']['name'],str) or not isinstance(d['tool_call']['args'],dict)):
+            problems.append("tool_call must have a name and an args object")
+    
+    
+    if(not problems):
+        obj = d
+    return obj,problems
 
 # Step 6 - ask (not yet solved)
 # TODO: implement
