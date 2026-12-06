@@ -438,8 +438,31 @@ def parse_answer(raw, known_ids):
         obj = d
     return obj,problems
 
-# Step 6 - ask (not yet solved)
-# TODO: implement
+# Step 6 - ask
+def ask(model, prompt, known_ids, max_attempts=2):
+    """Call the model, validate, and retry with the errors fed back, up to max_attempts."""
+    errors = [] 
+    error = None
+    attempt = 0
+    orig_prompt = prompt
+    in_price,out_price = PRICES[model]
+    cost = 0
+
+    while(attempt<max_attempts):
+        if(error):
+            prompt = orig_prompt+"\nERRORS: " + "; ".join(error) + "\nReply with valid JSON only."
+        
+        raw = scripted_llm(model,prompt)
+        cost+=(count_tokens(prompt)*in_price+count_tokens(raw)*out_price)/1e6
+        attempt+=1
+        obj,_ = parse_answer(raw,known_ids)
+        
+        if(obj is not None):
+            break
+        error = _
+        errors+=_
+
+    return {"result": obj, "attempts": attempt, "errors": errors, "cost":cost}
 
 # Step 7 - cascade (not yet solved)
 # TODO: implement
