@@ -464,8 +464,23 @@ def ask(model, prompt, known_ids, max_attempts=2):
 
     return {"result": obj, "attempts": attempt, "errors": errors, "cost":cost}
 
-# Step 7 - cascade (not yet solved)
-# TODO: implement
+# Step 7 - cascade
+def cascade(prompt, known_ids, threshold=0.6):
+    """Small model first; the large model when the small one fails or is below the confidence threshold."""
+    
+    first = ask("small", prompt, known_ids)
+
+    if(first['result'] and (first['result']['confidence']>=threshold or 'tool_call' in first['result'])):
+        first['model'] = 'small'
+        first['escalated'] = False
+        return first
+
+    second = ask("large", prompt, known_ids)
+    
+    second['model'] = 'large'
+    second['escalated'] = True
+    second['cost']+=first['cost']
+    return second
 
 # Step 8 - permission_gate (not yet solved)
 # TODO: implement
