@@ -482,8 +482,31 @@ def cascade(prompt, known_ids, threshold=0.6):
     second['cost']+=first['cost']
     return second
 
-# Step 8 - permission_gate (not yet solved)
-# TODO: implement
+# Step 8 - permission_gate
+def permission_gate(call, chunks, role_tools):
+    """('allow' | 'confirm' | 'deny', reason) for a proposed tool call."""
+    if(call['name'] not in role_tools):
+        return ("deny", f"{call['name']} is not allowed for this assistant")
+
+    tainted = False
+    arg_names = set()
+    if(TOOL_RISK[call['name']] == 'external'):
+        for arg in call['args']:
+            for chunk in chunks:
+                if(not chunk['trusted']):
+                    if(call['args'][arg]!='' and (call['args'][arg].lower() in chunk['text'].lower() or call['args'][arg].lower() in chunk['path'].lower())):
+                        arg_names.add(arg)
+    if(arg_names):
+
+        arg_names = list(arg_names)
+        arg_names.sort()
+        names = ', '.join(arg_names)
+        
+        return ("confirm", f"{call['name']} arguments come from untrusted content: {names}")
+
+
+
+    return ("allow", "ok")
 
 # Step 9 - run_turn (not yet solved)
 # TODO: implement
