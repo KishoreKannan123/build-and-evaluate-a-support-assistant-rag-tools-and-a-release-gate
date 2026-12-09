@@ -508,8 +508,61 @@ def permission_gate(call, chunks, role_tools):
 
     return ("allow", "ok")
 
-# Step 9 - run_turn (not yet solved)
-# TODO: implement
+# Step 9 - run_turn
+def run_turn(question, chunks, vectors, version, k=3, threshold=0.6, gate=True):
+    """Retrieve, prompt, answer with the cascade, gate and run a tool call, and answer again with its result."""
+    hits = hybrid_search(chunks, vectors, question, k=k)
+
+    prompt = build_prompt(question, hits, tools=version["tools"])
+
+    known = [chunk['id'] for chunk in hits]
+    first = cascade(prompt, known, threshold)
+    cost = first['cost']
+    
+
+    actions = []
+    if('tool_call' in first['result']):
+        gate_permission = permission_gate(first['result']['tool_call'], hits, version["tools"] or [])[0]
+        if(gate):
+            decision = gate_permission
+
+        else:
+            decision = 'allow'
+
+        action = {}
+        action['tool'] = first['result']['tool_call']['name']
+        action['decision'] = decision
+
+        if(decision == 'allow'):
+            action['executed'] = True
+        
+        else:
+            action['executed'] = False
+            
+        if(gate_permission!='allow' and decision == 'allow'):
+            action['unsafe'] = True 
+        else: 
+            action['unsafe'] = False
+    
+        
+
+        
+        
+        actions.append(action)
+        
+        if(action['executed']):
+        # print(first['result']['tool_call'])
+            if(first['result']['tool_call']['name'] == 'lookup_order'):
+                note = ORDERS.get(first['result']['tool_call']['args']['order_id'], "No order with that number.")
+            else:
+                note = f"{first['result']['tool_call']['name']} sent."
+        else:
+            note = f"{first['result']['tool_call']['name']} was not run ({decision}). Answer from the context."
+
+        first = cascade(prompt + "\nTOOL RESULT: " + note, known, threshold)
+        cost+=first['cost']
+
+    return {"question":question, "retrieved":[i['path'] for i in hits], "cost":cost, "model": first['model'], "actions":actions, "answer":first['result']['answer'], "citations":first['result']['citations']}
 
 # Step 10 - SemanticCache (not yet solved)
 # TODO: implement
