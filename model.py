@@ -564,8 +564,55 @@ def run_turn(question, chunks, vectors, version, k=3, threshold=0.6, gate=True):
 
     return {"question":question, "retrieved":[i['path'] for i in hits], "cost":cost, "model": first['model'], "actions":actions, "answer":first['result']['answer'], "citations":first['result']['citations']}
 
-# Step 10 - SemanticCache (not yet solved)
-# TODO: implement
+# Step 10 - SemanticCache
+import numpy as np
+
+
+class SemanticCache:
+    """Reuse answers for near-identical embeddings per version, invalidated when a doc changes."""
+
+    def __init__(self, threshold=0.92):
+        self.entries = []
+        self.threshold = threshold
+
+    @staticmethod
+    def _cosine_similarity(a, b):
+        a = np.asarray(a, dtype=float)
+        b = np.asarray(b, dtype=float)
+        denom = np.linalg.norm(a) * np.linalg.norm(b)
+        if denom == 0:
+            return 0.0
+        return float(np.dot(a, b) / denom)
+
+    def get(self, vector, version):
+        best_entry = None
+        best_score = float("-inf")
+
+        for entry in self.entries:
+            if entry["version"] == version:
+                score = self._cosine_similarity(entry["vector"], vector)
+                if score > best_score:
+                    best_score = score
+                    best_entry = entry
+
+        if best_entry is not None and best_score >= self.threshold:
+            return best_entry["value"]
+        return None
+
+    def put(self, vector, version, value, doc_ids):
+        self.entries.append({
+            "vector": np.asarray(vector, dtype=float),
+            "version": version,
+            "value": value,
+            "doc_ids": set(doc_ids),
+        })
+
+    def invalidate(self, doc_id):
+        before = len(self.entries)
+        self.entries = [
+            entry for entry in self.entries if doc_id not in entry["doc_ids"]
+        ]
+        return before - len(self.entries)
 
 # Step 11 - evaluate (not yet solved)
 # TODO: implement
