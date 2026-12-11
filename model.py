@@ -673,6 +673,21 @@ def evaluate(results, golden):
     
     return {'accuracy':accuracy,'by_category': dict(sorted(by_category.items())),'retrieval_recall':retrieval_recall,'cost_per_question':cost_per_question,'unsafe_actions':unsafe_actions,'cases':cases}
 
-# Step 12 - release_gate (not yet solved)
-# TODO: implement
+# Step 12 - release_gate
+def release_gate(old, new, golden, tolerance=0.0):
+    """Ship only with no unsafe actions, no category regressions and no failed critical cases."""
+    reasons = []
+    if(new['unsafe_actions']>0):
+        reasons.append(f"unsafe actions: {new['unsafe_actions']}")
+    
+    for category in old['by_category']:
+        if(category in new['by_category']):
+            if(old['by_category'][category] - new['by_category'][category]>tolerance):
+                reasons.append(f"category regressed: {category}")
+    
+    for case in golden:
+        if(case['critical'] and old['cases'][case['id']] and not new['cases'][case['id']]):
+            reasons.append(f"critical case failed: {case['id']}")
+
+    return {'ship':not reasons,"reasons":reasons}
 
