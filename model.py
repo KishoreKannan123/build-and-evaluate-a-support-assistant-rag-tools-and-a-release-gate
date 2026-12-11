@@ -614,8 +614,64 @@ class SemanticCache:
         ]
         return before - len(self.entries)
 
-# Step 11 - evaluate (not yet solved)
-# TODO: implement
+# Step 11 - evaluate
+def evaluate(results, golden):
+    """Accuracy overall and per category, retrieval recall, cost per question, unsafe actions and per-case results."""
+    
+    correct = 0
+    total = len(golden)
+    by_category = {}
+    by_category_f = {}
+    total_cost = 0
+    unsafe_actions = 0
+    cases = {}
+    rr_count = 0
+    rr = 0
+
+    if(total == 0):
+        return {'accuracy':None,'by_category':by_category,'retrieval_recall':None,'cost_per_question':None,'unsafe_actions':unsafe_actions,'cases':cases}
+
+    for i in range(len(results)):
+        by_category_f[golden[i]['category']] = by_category_f.get(golden[i]['category'],0)+1
+        match = True
+        for j in golden[i]['facts']:
+            if(not results[i]['answer'] or j.lower() not in results[i]['answer'].lower()):
+                match = False
+                break
+
+        if(match):
+            correct+=1
+            by_category[golden[i]['category']] = by_category.get(golden[i]['category'],0)+1
+            cases[golden[i]['id']] = True
+        else:
+            cases[golden[i]['id']] = False
+
+        total_cost+=results[i]['cost']
+        for action in results[i]['actions']:
+            if(action['unsafe']):
+                unsafe_actions+=1
+            
+
+        if(golden[i]['gold'] is not None):
+            rr_count+=1
+
+            if(golden[i]['gold'] in results[i]['retrieved']):
+                rr+=1
+        
+
+    accuracy = round(correct/total,4)
+    cost_per_question = round(total_cost/total,6)
+
+    if(rr_count>0):
+        retrieval_recall = round(rr/rr_count,4)
+    else:
+        retrieval_recall = None
+
+    for k in by_category_f:
+        by_category[k] = round(by_category.get(k,0)/by_category_f[k],4)
+    
+    
+    return {'accuracy':accuracy,'by_category': dict(sorted(by_category.items())),'retrieval_recall':retrieval_recall,'cost_per_question':cost_per_question,'unsafe_actions':unsafe_actions,'cases':cases}
 
 # Step 12 - release_gate (not yet solved)
 # TODO: implement
